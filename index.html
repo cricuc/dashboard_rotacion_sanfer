@@ -223,16 +223,27 @@ const fN=v=>Math.round(v).toLocaleString('es-CO');
 const nrm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 
 function exDate(v){
-  if(!v&&v!==0)return null;
-  if(v instanceof Date)return isNaN(v)?null:v;
-  if(typeof v==='number'){const d=new Date((v-25569)*86400000);return isNaN(d)?null:d;}
+  if(v===null||v===undefined||v==='')return null;
+  if(v instanceof Date)return isNaN(v.getTime())?null:v;
+  if(typeof v==='number'){
+    if(v===0)return null;
+    const d=new Date(Math.round(v-25569)*86400000);
+    return isNaN(d.getTime())?null:d;
+  }
   if(typeof v==='string'&&v.trim()){
-    const m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    if(m)return new Date(+m[3],+m[2]-1,+m[1]);
-    const d=new Date(v);return isNaN(d)?null:d;
+    const s=v.trim();
+    // dd/mm/yyyy
+    const m1=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if(m1)return new Date(+m1[3],+m1[2]-1,+m1[1]);
+    // yyyy-mm-dd
+    const m2=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(m2)return new Date(+m2[1],+m2[2]-1,+m2[3]);
+    const d=new Date(s);
+    return isNaN(d.getTime())?null:d;
   }
   return null;
 }
+function isValidDate(d){return d instanceof Date&&!isNaN(d.getTime());}
 
 // ══════════════════════════════════════════════
 // FILE READING
@@ -260,7 +271,7 @@ function readFile(file){
         mod:  String(g(row,'Modalidad')||'').trim(),
         d90:  nrm(g(row,'90 dias')||''),
         est:  nrm(g(row,'Estado')||''),
-      })).filter(r=>r.fi&&!isNaN(r.fi)&&r.lab);
+      })).filter(r=>isValidDate(r.fi)&&r.lab);
       if(!RAW.length)throw new Error('Sin registros válidos.');
       init(file.name);
     }catch(e){errEl.textContent='Error: '+e.message;errEl.style.display='block';}
@@ -271,11 +282,11 @@ function readFile(file){
 // ══════════════════════════════════════════════
 // COMPUTE BASE METRICS
 // ══════════════════════════════════════════════
-function hcAt(data,ts){return data.filter(r=>r.fi&&r.fi.getTime()<=ts&&(!r.fr||r.fr.getTime()>ts)).length;}
+function hcAt(data,ts){return data.filter(r=>isValidDate(r.fi)&&r.fi.getTime()<=ts&&(!r.fr||( isValidDate(r.fr)&&r.fr.getTime()>ts))).length;}
 
 function computeAll(data){
   const today=new Date(),curY=today.getFullYear(),curM=today.getMonth();
-  const ret=data.filter(r=>nrm(r.est)==='retirado'&&r.fr&&r.fr.getFullYear()>=2025);
+  const ret=data.filter(r=>nrm(r.est)==='retirado'&&isValidDate(r.fr)&&r.fr.getFullYear()>=2025);
   if(!ret.length)return null;
   const dates=ret.map(r=>r.fr).sort((a,b)=>a-b);
   let maxY=dates[dates.length-1].getFullYear(),maxM=dates[dates.length-1].getMonth();
@@ -316,7 +327,7 @@ function computeAll(data){
 function init(fname){
   CMP=computeAll(RAW);
   if(!CMP){alert('Sin retiros válidos (2025+).');return;}
-  const totRet=RAW.filter(r=>nrm(r.est)==='retirado'&&r.fr&&r.fr.getFullYear()>=2025).length;
+  const totRet=RAW.filter(r=>nrm(r.est)==='retirado'&&isValidDate(r.fr)&&r.fr.getFullYear()>=2025).length;
   document.getElementById('upload-screen').style.display='none';
   document.getElementById('dash').style.display='block';
   document.getElementById('hsub').textContent=fname+' · '+RAW.length.toLocaleString('es-CO')+' registros · '+totRet+' retiros 2025+';
@@ -371,7 +382,7 @@ function getFiltered(){
     .filter(row=>selY.includes(String(row.y)))
     .map(row=>{
       const st=new Date(row.y,row.m,1).getTime(),et=new Date(row.y,row.m+1,0,23,59,59).getTime();
-      const mr=subAll.filter(r=>nrm(r.est)==='retirado'&&r.fr&&r.fr.getFullYear()>=2025&&(()=>{const t=r.fr.getTime();return t>=st&&t<=et;})());
+      const mr=subAll.filter(r=>nrm(r.est)==='retirado'&&isValidDate(r.fr)&&r.fr.getFullYear()>=2025&&(()=>{const t=r.fr.getTime();return t>=st&&t<=et;})());
       const avg=(hcAt(subAll,st)+hcAt(subAll,et))/2;
       const rc=mr.length,r90=mr.filter(r=>r.d90==='si').length;
       // per direction (only selected dirs)
